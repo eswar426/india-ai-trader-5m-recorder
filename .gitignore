@@ -1,0 +1,9 @@
+.env
+__pycache__/
+*.pyc
+.pytest_cache/
+reports/
+ledger/
+data/.expiry_cache.json
+research/live_snapshots/*.jsonl.gz
+research/v3_s01_s15_benchmark_results.json

@@ -1,0 +1,109 @@
+name: Record Live Upstox 5m Snapshots (2-Block)
+
+on:
+  schedule:
+    # 15-minute early buffer against GitHub Actions cron queue delays:
+    # Morning Block: triggers at 09:00 IST (03:30 UTC), waits until 09:15 IST, records every 5m until 12:15 IST
+    - cron: "30 3 * * 1-5"
+    # Afternoon Block: triggers at 12:05 IST (06:35 UTC), waits until 12:20 IST, records every 5m until 15:20 IST
+    - cron: "35 6 * * 1-5"
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "Run mode (dry-run | once | morning | afternoon)"
+        required: true
+        default: "dry-run"
+        type: choice
+        options:
+          - dry-run
+          - once
+          - morning
+          - afternoon
+
+permissions:
+  contents: read
+
+concurrency:
+  group: upstox-5m-recorder-${{ github.event.schedule || github.event.inputs.mode }}
+  cancel-in-progress: false
+
+jobs:
+  record-5m-block:
+    runs-on: ubuntu-latest
+    timeout-minutes: 225  # 3h45m max per block (covers 15m early buffer + 3h recording + upload)
+    env:
+      TZ: Asia/Kolkata
+      GDRIVE_FOLDER_ID: "15S7P1Ybd2TjPjyL2O8i8d_BhQhOfavrx"
+      HAS_RCLONE_CONFIG: ${{ secrets.RCLONE_CONFIG_B64 != '' }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Determine block window
+        id: block
+        run: |
+          MODE="${{ github.event.inputs.mode }}"
+          if [ -z "$MODE" ]; then
+            UTC_HR=$(date -u +%H)
+            if [ "$UTC_HR" -lt 6 ]; then
+              MODE="morning"
+            else
+              MODE="afternoon"
+            fi
+          fi
+          echo "mode=$MODE" >> "$GITHUB_OUTPUT"
+          echo "today_ist=$(date +%Y-%m-%d)" >> "$GITHUB_OUTPUT"
+          echo "Resolved mode=$MODE for IST date $(date +%Y-%m-%d)"
+
+      - name: Run Upstox 5m Snapshot Recorder
+        env:
+          UPSTOX_ACCESS_TOKEN: ${{ secrets.UPSTOX_ACCESS_TOKEN }}
+        run: |
+          MODE="${{ steps.block.outputs.mode }}"
+          if [ "$MODE" = "dry-run" ]; then
+            python3 record_snapshots.py --dry-run
+          elif [ "$MODE" = "once" ]; then
+            python3 record_snapshots.py --once --block-tag manual
+          elif [ "$MODE" = "morning" ]; then
+            python3 record_snapshots.py --loop --interval 300 --start 09:15 --end 12:15 --block-tag morning
+          elif [ "$MODE" = "afternoon" ]; then
+            python3 record_snapshots.py --loop --interval 300 --start 12:20 --end 15:20 --block-tag afternoon
+          fi
+
+      - name: Upload snapshot archive as GitHub Artifact (90-day backup)
+        if: always() && steps.block.outputs.mode != 'dry-run'
+        uses: actions/upload-artifact@v4
+        with:
+          name: upstox-5m-${{ steps.block.outputs.today_ist }}-${{ steps.block.outputs.mode }}
+          path: research/live_snapshots/*.jsonl.gz
+          if-no-files-found: ignore
+          retention-days: 90
+
+      - name: Sync compressed archive to Google Drive (Live Upstox Snapshots)
+        if: always() && steps.block.outputs.mode != 'dry-run' && env.HAS_RCLONE_CONFIG == 'true'
+        env:
+          RCLONE_CONFIG_B64: ${{ secrets.RCLONE_CONFIG_B64 }}
+        run: |
+          if ! ls research/live_snapshots/*.jsonl.gz 1> /dev/null 2>&1; then
+            echo "No snapshot files created (holiday or dry-run) — skipping Drive sync."
+            exit 0
+          fi
+          sudo apt-get update -qq && sudo apt-get install -y -qq rclone
+          mkdir -p ~/.config/rclone
+          echo "$RCLONE_CONFIG_B64" | base64 --decode > ~/.config/rclone/rclone.conf
+          rclone copy research/live_snapshots/ gdrive: \
+            --drive-root-folder-id "$GDRIVE_FOLDER_ID" \
+            --include "*.jsonl.gz" \
+            --stats-one-line -v

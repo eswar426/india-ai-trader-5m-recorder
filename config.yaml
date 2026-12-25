@@ -1,0 +1,80 @@
+system:
+  name: "India AI-Trader Multi-Agent Signal Engine v2.3"
+  version: "2.5.0"
+  mode: "DATA_TO_INDICATION_ONLY" # Strictly zero trade execution
+  timezone: "Asia/Kolkata"
+
+indices:
+  NIFTY50:
+    instrument_key: "NSE_INDEX|Nifty 50"
+    display_name: "NIFTY 50"
+    lot_size: 65
+    strike_step: 50
+    has_options: true
+  SENSEX:
+    instrument_key: "BSE_INDEX|SENSEX"
+    display_name: "SENSEX"
+    lot_size: 25
+    strike_step: 100
+    has_options: true
+  BANKNIFTY:
+    instrument_key: "NSE_INDEX|Nifty Bank"
+    display_name: "BANK NIFTY"
+    lot_size: 30
+    strike_step: 100
+    has_options: true
+
+volatility_index:
+  instrument_key: "NSE_INDEX|India VIX"
+  display_name: "India VIX"
+
+sectors:
+  Nifty Bank: "NSE_INDEX|Nifty Bank"
+  Nifty IT: "NSE_INDEX|Nifty IT"
+  Nifty Fin Service: "NSE_INDEX|Nifty Fin Service"
+  Nifty Auto: "NSE_INDEX|Nifty Auto"
+  Nifty FMCG: "NSE_INDEX|Nifty FMCG"
+  Nifty Metal: "NSE_INDEX|Nifty Metal"
+  Nifty Pharma: "NSE_INDEX|Nifty Pharma"
+  Nifty PSU Bank: "NSE_INDEX|Nifty PSU Bank"
+
+banknifty_sectors:
+  Nifty Bank: "NSE_INDEX|Nifty Bank"
+  Nifty PSU Bank: "NSE_INDEX|Nifty PSU Bank"
+  Nifty Fin Service: "NSE_INDEX|Nifty Fin Service"
+
+heavyweights:
+  HDFCBANK: { key: "NSE_EQ|INE040A01034", weight: 13.0 }
+  ICICIBANK: { key: "NSE_EQ|INE090A01021", weight: 8.5 }
+  RELIANCE: { key: "NSE_EQ|INE002A01018", weight: 8.5 }
+  INFY: { key: "NSE_EQ|INE009A01021", weight: 6.0 }
+  TCS: { key: "NSE_EQ|INE467B01029", weight: 4.0 }
+  ITC: { key: "NSE_EQ|INE154A01025", weight: 4.0 }
+  SBIN: { key: "NSE_EQ|INE062A01020", weight: 3.5 }
+  LT: { key: "NSE_EQ|INE018A01030", weight: 4.0 }
+  BHARTIARTL: { key: "NSE_EQ|INE397D01024", weight: 4.0 }
+  KOTAKBANK: { key: "NSE_EQ|INE237A01036", weight: 2.5 }
+  AXISBANK: { key: "NSE_EQ|INE238A01034", weight: 3.0 }
+
+banknifty_heavyweights:
+  HDFCBANK: { key: "NSE_EQ|INE040A01034", weight: 28.0 }
+  ICICIBANK: { key: "NSE_EQ|INE090A01021", weight: 24.0 }
+  SBIN: { key: "NSE_EQ|INE062A01020", weight: 11.0 }
+  KOTAKBANK: { key: "NSE_EQ|INE237A01036", weight: 10.0 }
+  AXISBANK: { key: "NSE_EQ|INE238A01034", weight: 10.0 }
+
+risk_rules:
+  min_rr_ratio: 1.5
+  max_vix_full_size: 16.0
+  extreme_vix_veto: 22.0
+  min_confidence_approve: 60
+  min_confidence_conditional: 45
+  max_daily_losses_pause: 3
+  max_option_spread_pct: 1.5
+
+time_windows_ist:
+  no_chase_open: "09:15 - 09:30 IST (Opening discovery & fakeout zone — observe ORB only)"
+  prime_morning: "09:30 - 11:15 IST (Highest institutional follow-through & ORB/CPR breakout window)"
+  midday_chop: "11:30 - 13:15 IST (Low-momentum theta-decay zone — avoid fresh option buys)"
+  europe_afternoon: "13:30 - 14:45 IST (Secondary trend / European open & institutional rebalance window)"
+  closing_gamma: "14:45 - 15:15 IST (Short-covering / expiry gamma moves — tight SL only)"
