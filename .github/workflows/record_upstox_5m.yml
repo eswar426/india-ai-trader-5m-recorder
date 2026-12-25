@@ -21,7 +21,7 @@ on:
           - afternoon
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: upstox-5m-recorder-${{ github.event.schedule || github.event.inputs.mode }}
@@ -90,6 +90,25 @@ jobs:
           path: research/live_snapshots/*.jsonl.gz
           if-no-files-found: ignore
           retention-days: 90
+
+      - name: Publish snapshot archive to GitHub Releases (permanent backup)
+        if: always() && steps.block.outputs.mode != 'dry-run'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TODAY_IST: ${{ steps.block.outputs.today_ist }}
+        run: |
+          if ! ls research/live_snapshots/*.jsonl.gz 1> /dev/null 2>&1; then
+            echo "No snapshot files created (holiday or dry-run) — skipping GitHub Release."
+            exit 0
+          fi
+          TAG="snapshots-${TODAY_IST}"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" research/live_snapshots/*.jsonl.gz --clobber
+          else
+            gh release create "$TAG" research/live_snapshots/*.jsonl.gz \
+              --title "Upstox 5m Snapshots — ${TODAY_IST}" \
+              --notes "Automated 5-minute live Upstox snapshot archives for ${TODAY_IST} (IST)."
+          fi
 
       - name: Sync compressed archive to Google Drive (Live Upstox Snapshots)
         if: always() && steps.block.outputs.mode != 'dry-run' && env.HAS_RCLONE_CONFIG == 'true'
